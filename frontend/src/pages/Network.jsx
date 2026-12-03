@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
 import { detectNetwork } from '../lib/api';
+import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
 
 // NetworkRequest expects: { features: dict[str, float] }
@@ -85,6 +86,7 @@ export default function Network() {
     try {
       // API expects: { features: { key: float, ... } }
       const data = await detectNetwork({ features: form });
+      saveDetection(data, 'network_anomaly');
       setResult(data);
     } catch (err) {
       setError(err.message);

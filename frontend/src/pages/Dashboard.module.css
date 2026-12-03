@@ -148,7 +148,8 @@
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
 }
-.timeCell { color: var(--muted); font-size: 0.8rem; }
+.threatCell { color: #dc2626; font-weight: 600; font-size: 0.82rem; }
+.cleanCell  { color: #15803d; font-weight: 600; font-size: 0.82rem; }
 
 @media (max-width: 1024px) {
   .kpiRow { grid-template-columns: repeat(2, 1fr); }
@@ -159,3 +160,7 @@
   .kpiRow { grid-template-columns: 1fr; }
   .quickRow { grid-template-columns: 1fr; }
 }
+
+.timeCell { color: var(--muted); font-size: 0.8rem; }
+.threatCell { color: #dc2626; font-weight: 600; font-size: 0.82rem; }
+.cleanCell  { color: #15803d; font-weight: 600; font-size: 0.82rem; }

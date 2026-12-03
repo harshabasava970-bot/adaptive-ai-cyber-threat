@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { User, AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
 import { detectLogin } from '../lib/api';
+import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
 
 // Matches LoginRequest schema exactly
@@ -75,6 +76,7 @@ export default function LoginMonitor() {
     setError(null);
     try {
       const data = await detectLogin(form);
+      saveDetection(data, 'suspicious_login');
       setResult(data);
     } catch (err) {
       setError(err.message);

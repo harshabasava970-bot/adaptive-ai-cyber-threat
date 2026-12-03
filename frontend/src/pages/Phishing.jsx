@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Mail, AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
 import { detectPhishing } from '../lib/api';
+import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
 
 const SAMPLE = `Dear Customer,
@@ -29,6 +30,7 @@ export default function Phishing() {
     setError(null);
     try {
       const data = await detectPhishing(text.trim());
+      saveDetection(data, 'phishing_email');
       setResult(data);
     } catch (err) {
       setError(err.message);

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link2, AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
 import { detectUrl } from '../lib/api';
+import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
 
 const SAMPLE = 'http://paypal-login-secure.tk/account/verify?token=abc123&redirect=http://evil.ru';
@@ -20,6 +21,7 @@ export default function UrlAnalyser() {
     setError(null);
     try {
       const data = await detectUrl(url.trim());
+      saveDetection(data, 'malicious_url');
       setResult(data);
     } catch (err) {
       setError(err.message);

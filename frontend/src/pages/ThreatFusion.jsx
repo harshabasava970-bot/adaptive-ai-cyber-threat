@@ -4,6 +4,7 @@ import FusionDiagram from '../components/FusionDiagram';
 import RiskGauge from '../components/RiskGauge';
 import { fuseThreat } from '../lib/api';
 import { riskToStatus } from '../lib/riskUtils';
+import { saveFusionDetection } from '../lib/store';
 import styles from './ThreatFusion.module.css';
 
 // ── Default sample values ─────────────────────────────────────────
@@ -164,6 +165,7 @@ export default function ThreatFusion() {
     setError(null);
     try {
       const data = await fuseThreat(payload);
+      saveFusionDetection(data);
       setResult(data);
     } catch (err) {
       setError(err.message);
