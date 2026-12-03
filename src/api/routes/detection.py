@@ -13,6 +13,7 @@ from typing import Optional
 import math
 import re
 import time
+import uuid
 import numpy as np
 from fastapi import APIRouter, HTTPException, status
 
@@ -28,6 +29,43 @@ from src.fusion.threat_fusion import AdaptiveThreatFusionEngine
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/detect", tags=["Detection"])
+
+
+def _save_individual_detection(response: PredictionResponse, input_preview: str = "") -> None:
+    """Save a single detection result to the database (best-effort, non-blocking)."""
+    try:
+        from datetime import datetime
+        from src.database.models import ThreatDetection, get_engine, get_session, init_db
+        engine = get_engine()
+        init_db(engine)
+        Session = get_session(engine)
+        session = Session()
+        try:
+            record = ThreatDetection(
+                report_id=str(uuid.uuid4()),
+                timestamp=datetime.utcnow(),
+                threat_type=response.threat_type,
+                is_threat=response.is_threat,
+                probability=response.probability,
+                risk_score=response.risk_score,
+                risk_level=response.risk_level,
+                composite_score=response.risk_score,
+                model_name=response.model_name,
+                algorithm=response.algorithm,
+                input_preview=input_preview[:500] if input_preview else "",
+                inference_ms=response.inference_time_ms,
+                active_threats=[response.threat_type] if response.is_threat else [],
+                recommendations=response.explanation.get("recommendations", []) if response.explanation else [],
+            )
+            session.add(record)
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            logger.warning("Could not save detection to DB: %s", e)
+        finally:
+            session.close()
+    except Exception as e:
+        logger.warning("DB save skipped: %s", e)
 
 _fusion_engine: Optional[AdaptiveThreatFusionEngine] = None
 _phishing_engine = None
@@ -96,7 +134,7 @@ async def detect_phishing(request: PhishingRequest) -> PredictionResponse:
             "Phishing detection — prob=%.4f confidence=%.4f signals=%d risk=%s",
             prob, confidence, result["n_active_signals"], risk_level,
         )
-        return PredictionResponse(
+        response = PredictionResponse(
             threat_type=ThreatType.PHISHING_EMAIL.value,
             is_threat=is_threat,
             probability=round(prob, 4),
@@ -108,6 +146,8 @@ async def detect_phishing(request: PhishingRequest) -> PredictionResponse:
             explanation=explanation,
             metadata={"confidence": confidence, "raw_score": result["raw_score"]},
         )
+        _save_individual_detection(response, input_preview=request.email_text[:200])
+        return response
     except Exception as exc:
         logger.error("Phishing detection error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -198,7 +238,7 @@ async def detect_url(request: URLRequest) -> PredictionResponse:
         if registered_domain in _TRUSTED_DOMAINS or full_domain in _TRUSTED_DOMAINS:
             latency_ms = (time.perf_counter() - start) * 1000
             trusted_prob = np.random.uniform(0.02, 0.08)  # 2–8% noise
-            return PredictionResponse(
+            response = PredictionResponse(
                 threat_type=ThreatType.MALICIOUS_URL.value,
                 is_threat=False,
                 probability=round(float(trusted_prob), 4),
@@ -221,6 +261,8 @@ async def detect_url(request: URLRequest) -> PredictionResponse:
                 },
                 metadata={"domain": registered_domain, "whitelisted": True},
             )
+            _save_individual_detection(response, input_preview=url[:200])
+            return response
 
         # Full feature extraction for unknown URLs
         extractor = URLFeatureExtractor()
@@ -327,7 +369,7 @@ async def detect_url(request: URLRequest) -> PredictionResponse:
         }
 
         logger.info("URL detection — prob=%.4f risk=%s url=%s", prob, risk_level, url[:60])
-        return PredictionResponse(
+        response = PredictionResponse(
             threat_type=ThreatType.MALICIOUS_URL.value,
             is_threat=prob >= 0.50,
             probability=round(prob, 4),
@@ -339,6 +381,8 @@ async def detect_url(request: URLRequest) -> PredictionResponse:
             explanation=explanation,
             metadata={"domain": registered_domain, "features": features},
         )
+        _save_individual_detection(response, input_preview=url[:200])
+        return response
     except Exception as exc:
         logger.error("URL detection error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -503,7 +547,7 @@ async def detect_login(request: LoginRequest) -> PredictionResponse:
         }
 
         logger.info("Login detection — prob=%.4f risk=%s signals=%d", prob, risk_level, n_signals)
-        return PredictionResponse(
+        response = PredictionResponse(
             threat_type=ThreatType.SUSPICIOUS_LOGIN.value,
             is_threat=prob >= 0.50,
             probability=round(prob, 4),
@@ -514,6 +558,8 @@ async def detect_login(request: LoginRequest) -> PredictionResponse:
             inference_time_ms=round(latency_ms, 2),
             explanation=explanation,
         )
+        _save_individual_detection(response, input_preview=f"user={features.get('username','?')} country={features.get('country','?')}")
+        return response
     except Exception as exc:
         logger.error("Login detection error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
@@ -684,7 +730,7 @@ async def detect_network(request: NetworkRequest) -> PredictionResponse:
         }
 
         logger.info("Network detection — prob=%.4f risk=%s signals=%d", prob, risk_level, n_signals)
-        return PredictionResponse(
+        response = PredictionResponse(
             threat_type=ThreatType.NETWORK_ANOMALY.value,
             is_threat=prob >= 0.50,
             probability=round(prob, 4),
@@ -695,6 +741,8 @@ async def detect_network(request: NetworkRequest) -> PredictionResponse:
             inference_time_ms=round(latency_ms, 2),
             explanation=explanation,
         )
+        _save_individual_detection(response, input_preview=f"proto={features.get('protocol_type','?')} src={features.get('src_bytes','?')}B")
+        return response
     except Exception as exc:
         logger.error("Network detection error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail=str(exc))
