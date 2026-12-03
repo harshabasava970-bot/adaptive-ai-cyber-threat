@@ -4,13 +4,18 @@ const API_BASE = import.meta.env.VITE_API_URL || 'https://cyber-threat-api-4gms.
 
 const client = axios.create({
   baseURL: `${API_BASE}/api/v1`,
-  timeout: 30000,
+  timeout: 90000, // 90s — Render free tier cold start can take 60s
   headers: { 'Content-Type': 'application/json' },
 })
 
 // Unwrap axios response automatically
 function req(promise) {
   return promise.then(r => r.data)
+}
+
+// Wake up the backend silently on app load (Render free tier sleeps after inactivity)
+export function wakeBackend() {
+  axios.get(`${API_BASE}/health`, { timeout: 90000 }).catch(() => {})
 }
 
 // Detection endpoints
@@ -45,4 +50,4 @@ export const downloadPdf = () =>
 
 // Health check
 export const checkHealth = () =>
-  axios.get(`${API_BASE}/health`, { timeout: 5000 }).then(r => r.data)
+  axios.get(`${API_BASE}/health`, { timeout: 90000 }).then(r => r.data)

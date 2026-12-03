@@ -74,9 +74,17 @@ export default function UrlAnalyser() {
               </div>
             </form>
 
+            {loading && (
+              <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+                ⏳ Connecting to AI backend… This can take up to 60 seconds on first request (server is waking up). Please wait.
+              </div>
+            )}
+
             {error && (
               <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
-                <AlertTriangle size={15} /> {error}
+                <AlertTriangle size={15} /> {error.includes('timeout') || error.includes('Network')
+                  ? 'The backend is still waking up. Please wait 30 seconds and try again.'
+                  : error}
               </div>
             )}
           </div>
