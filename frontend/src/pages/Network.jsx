@@ -1,101 +1,80 @@
 import { useState } from 'react';
-import { Network as NetworkIcon, AlertTriangle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
 import { detectNetwork } from '../lib/api';
 import styles from './DetectionPage.module.css';
 
-const DEFAULTS = {
-  duration: 0,
-  protocol_type: 'tcp',
-  service: 'http',
-  flag: 'SF',
+// NetworkRequest expects: { features: dict[str, float] }
+// protocol_type: 0=tcp, 1=udp, 2=icmp (numeric)
+
+const DOS_SAMPLE = {
+  protocol_type: 0,      // tcp
   src_bytes: 1032,
   dst_bytes: 0,
-  land: 0,
-  wrong_fragment: 0,
-  urgent: 0,
-  hot: 0,
-  num_failed_logins: 0,
-  logged_in: 0,
-  num_compromised: 0,
-  root_shell: 0,
-  su_attempted: 0,
-  num_root: 0,
-  num_file_creations: 0,
-  num_shells: 0,
-  num_access_files: 0,
-  num_outbound_cmds: 0,
-  is_host_login: 0,
-  is_guest_login: 0,
-  count: 511,
-  srv_count: 511,
+  duration: 0,
   serror_rate: 1.0,
-  srv_serror_rate: 1.0,
   rerror_rate: 0.0,
-  srv_rerror_rate: 0.0,
+  root_shell: 0,
+  num_failed_logins: 0,
   same_srv_rate: 1.0,
-  diff_srv_rate: 0.0,
-  srv_diff_host_rate: 0.0,
   dst_host_count: 255,
-  dst_host_srv_count: 11,
-  dst_host_same_srv_rate: 0.04,
-  dst_host_diff_srv_rate: 0.06,
-  dst_host_same_src_port_rate: 0.0,
-  dst_host_srv_diff_host_rate: 0.0,
-  dst_host_serror_rate: 1.0,
-  dst_host_srv_serror_rate: 1.0,
-  dst_host_rerror_rate: 0.0,
-  dst_host_srv_rerror_rate: 0.0,
+  packets_per_sec: 15000,
+  bytes_per_sec: 50000,
 };
 
-const NUMERIC_FIELDS = [
-  'duration', 'src_bytes', 'dst_bytes', 'land', 'wrong_fragment', 'urgent',
-  'hot', 'num_failed_logins', 'logged_in', 'num_compromised', 'root_shell',
-  'su_attempted', 'num_root', 'num_file_creations', 'num_shells',
-  'num_access_files', 'num_outbound_cmds', 'is_host_login', 'is_guest_login',
-  'count', 'srv_count', 'serror_rate', 'srv_serror_rate', 'rerror_rate',
-  'srv_rerror_rate', 'same_srv_rate', 'diff_srv_rate', 'srv_diff_host_rate',
-  'dst_host_count', 'dst_host_srv_count', 'dst_host_same_srv_rate',
-  'dst_host_diff_srv_rate', 'dst_host_same_src_port_rate',
-  'dst_host_srv_diff_host_rate', 'dst_host_serror_rate', 'dst_host_srv_serror_rate',
-  'dst_host_rerror_rate', 'dst_host_srv_rerror_rate',
-];
-
-// Show a compact subset in the UI (the full payload uses DEFAULTS for the rest)
-const PRIMARY_FIELDS = [
-  { key: 'duration', label: 'Duration (sec)' },
-  { key: 'src_bytes', label: 'Source Bytes' },
-  { key: 'dst_bytes', label: 'Destination Bytes' },
-  { key: 'count', label: 'Connection Count' },
-  { key: 'serror_rate', label: 'SYN Error Rate' },
-  { key: 'logged_in', label: 'Logged In (0/1)' },
-  { key: 'num_failed_logins', label: 'Failed Logins' },
-  { key: 'root_shell', label: 'Root Shell (0/1)' },
-];
-
-const PROTOCOL_OPTIONS = ['tcp', 'udp', 'icmp'];
-const SERVICE_OPTIONS = ['http', 'ftp', 'smtp', 'ssh', 'dns', 'other'];
-const FLAG_OPTIONS = ['SF', 'S0', 'REJ', 'RSTO', 'RSTR', 'SH', 'S1', 'S2', 'S3', 'OTH'];
-
-// Preset for DoS-like traffic
-const DOS_SAMPLE = {
-  ...DEFAULTS,
-  duration: 0, src_bytes: 1032, dst_bytes: 0,
-  count: 511, srv_count: 511, serror_rate: 1.0, srv_serror_rate: 1.0,
-  logged_in: 0, flag: 'S0', protocol_type: 'tcp', service: 'http',
+const NORMAL_SAMPLE = {
+  protocol_type: 0,
+  src_bytes: 500,
+  dst_bytes: 2000,
+  duration: 5,
+  serror_rate: 0.0,
+  rerror_rate: 0.0,
+  root_shell: 0,
+  num_failed_logins: 0,
+  same_srv_rate: 1.0,
+  dst_host_count: 1,
+  packets_per_sec: 10,
+  bytes_per_sec: 500,
 };
+
+const PROBE_SAMPLE = {
+  protocol_type: 0,
+  src_bytes: 0,
+  dst_bytes: 0,
+  duration: 0,
+  serror_rate: 0.0,
+  rerror_rate: 0.9,
+  root_shell: 0,
+  num_failed_logins: 0,
+  same_srv_rate: 0.05,
+  dst_host_count: 200,
+  packets_per_sec: 500,
+  bytes_per_sec: 100,
+};
+
+const FIELDS = [
+  { key: 'protocol_type',    label: 'Protocol (0=TCP, 1=UDP, 2=ICMP)', min: 0, max: 2,          step: 1 },
+  { key: 'src_bytes',        label: 'Source Bytes',                     min: 0, max: 10000000,   step: 1 },
+  { key: 'dst_bytes',        label: 'Destination Bytes',                min: 0, max: 10000000,   step: 1 },
+  { key: 'duration',         label: 'Duration (seconds)',               min: 0, max: 86400,      step: 1 },
+  { key: 'serror_rate',      label: 'SYN Error Rate (0–1)',             min: 0, max: 1,          step: 0.01 },
+  { key: 'rerror_rate',      label: 'REJ Error Rate (0–1)',             min: 0, max: 1,          step: 0.01 },
+  { key: 'root_shell',       label: 'Root Shell (0=No, 1=Yes)',         min: 0, max: 1,          step: 1 },
+  { key: 'num_failed_logins',label: 'Failed Logins',                    min: 0, max: 100,        step: 1 },
+  { key: 'same_srv_rate',    label: 'Same Service Rate (0–1)',          min: 0, max: 1,          step: 0.01 },
+  { key: 'dst_host_count',   label: 'Destination Host Count',          min: 0, max: 255,        step: 1 },
+  { key: 'packets_per_sec',  label: 'Packets per Second',              min: 0, max: 100000,     step: 1 },
+  { key: 'bytes_per_sec',    label: 'Bytes per Second',                min: 0, max: 1000000,    step: 1 },
+];
 
 export default function Network() {
-  const [form, setForm] = useState({ ...DEFAULTS });
+  const [form, setForm] = useState({ ...DOS_SAMPLE });
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   function update(key, val) {
-    setForm(f => ({
-      ...f,
-      [key]: NUMERIC_FIELDS.includes(key) ? parseFloat(val) : val,
-    }));
+    setForm(f => ({ ...f, [key]: parseFloat(val) }));
   }
 
   async function handleSubmit(e) {
@@ -104,7 +83,8 @@ export default function Network() {
     setResult(null);
     setError(null);
     try {
-      const data = await detectNetwork(form);
+      // API expects: { features: { key: float, ... } }
+      const data = await detectNetwork({ features: form });
       setResult(data);
     } catch (err) {
       setError(err.message);
@@ -120,8 +100,8 @@ export default function Network() {
           <div className="page-eyebrow">Detection · Network</div>
           <h1 className="page-title">Network Intrusion Detection</h1>
           <p className="page-desc">
-            Enter NSL-KDD flow features. XGBoost trained on 125,000+ connections classifies
-            network traffic as Normal, DoS, Probe, R2L, or U2R attack.
+            Enter network flow features. XGBoost trained on NSL-KDD classifies
+            traffic as Normal, DoS, Probe, R2L, or U2R attack.
           </p>
         </div>
         <div className={styles.modelTag}>XGBoost · NSL-KDD · 41 Features</div>
@@ -131,37 +111,16 @@ export default function Network() {
         <div className={styles.formCol}>
           <div className={styles.formCard}>
             <form onSubmit={handleSubmit}>
-              {/* Categorical selects */}
-              <div className={styles.formGrid} style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-                <div className="form-group">
-                  <label className="form-label">Protocol Type</label>
-                  <select className="form-input" value={form.protocol_type} onChange={e => update('protocol_type', e.target.value)}>
-                    {PROTOCOL_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Service</label>
-                  <select className="form-input" value={form.service} onChange={e => update('service', e.target.value)}>
-                    {SERVICE_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Flag</label>
-                  <select className="form-input" value={form.flag} onChange={e => update('flag', e.target.value)}>
-                    {FLAG_OPTIONS.map(o => <option key={o}>{o}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              {/* Primary numeric fields */}
               <div className={styles.formGrid}>
-                {PRIMARY_FIELDS.map(f => (
+                {FIELDS.map(f => (
                   <div key={f.key} className="form-group">
                     <label className="form-label">{f.label}</label>
                     <input
                       type="number"
                       className="form-input"
-                      step="any"
+                      step={f.step}
+                      min={f.min}
+                      max={f.max}
                       value={form[f.key]}
                       onChange={e => update(f.key, e.target.value)}
                     />
@@ -169,43 +128,44 @@ export default function Network() {
                 ))}
               </div>
 
+              {loading && (
+                <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+                  ⏳ Connecting to AI backend… This can take up to 60 seconds on first request. Please wait.
+                </div>
+              )}
+
+              {error && (
+                <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
+                  <AlertTriangle size={15} /> {error.includes('timeout') || error.includes('Network')
+                    ? 'The backend is still waking up. Please wait 30 seconds and try again.'
+                    : error}
+                </div>
+              )}
+
               <div className={styles.formFooter}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setForm({ ...DOS_SAMPLE })}
-                  style={{ fontSize: '0.82rem' }}
-                >
-                  Load DoS attack sample
+                <button type="button" className="btn btn-outline" onClick={() => setForm({ ...DOS_SAMPLE })} style={{ fontSize: '0.82rem' }}>
+                  DoS Attack
+                </button>
+                <button type="button" className="btn btn-outline" onClick={() => setForm({ ...PROBE_SAMPLE })} style={{ fontSize: '0.82rem' }}>
+                  Port Probe
+                </button>
+                <button type="button" className="btn btn-outline" onClick={() => setForm({ ...NORMAL_SAMPLE })} style={{ fontSize: '0.82rem' }}>
+                  Normal Traffic
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={loading}>
                   {loading ? 'Analysing…' : 'Analyse Traffic'}
                 </button>
               </div>
             </form>
-
-            {loading && (
-              <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
-                ⏳ Connecting to AI backend… This can take up to 60 seconds on first request (server is waking up). Please wait.
-              </div>
-            )}
-
-            {error && (
-              <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
-                <AlertTriangle size={15} /> {error.includes('timeout') || error.includes('Network')
-                  ? 'The backend is still waking up. Please wait 30 seconds and try again.'
-                  : error}
-              </div>
-            )}
           </div>
 
           <div className={styles.infoCard}>
             <h3 className={styles.infoTitle}>Attack taxonomy (NSL-KDD)</h3>
             <ul className={styles.infoList}>
-              <li><strong>DoS</strong> — overwhelm resources (SYN flood, UDP flood).</li>
-              <li><strong>Probe</strong> — reconnaissance scanning (portsweep, nmap).</li>
-              <li><strong>R2L</strong> — remote-to-local unauthorised access.</li>
-              <li><strong>U2R</strong> — user-to-root privilege escalation.</li>
+              <li><strong>DoS</strong> — High SYN error rate + high packet rate.</li>
+              <li><strong>Probe</strong> — High REJ error rate + many destination hosts.</li>
+              <li><strong>U2R</strong> — Root shell spawned during session.</li>
+              <li><strong>R2L</strong> — Multiple failed network logins.</li>
             </ul>
           </div>
         </div>

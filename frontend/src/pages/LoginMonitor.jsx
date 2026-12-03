@@ -4,30 +4,58 @@ import ResultCard from '../components/ResultCard';
 import { detectLogin } from '../lib/api';
 import styles from './DetectionPage.module.css';
 
+// Matches LoginRequest schema exactly
 const DEFAULTS = {
-  hour_of_day: 3,
-  day_of_week: 6,
-  login_duration: 2,
-  failed_attempts: 8,
-  typing_speed: 2.5,
-  mouse_movement: 20,
-  ip_reputation_score: 0.95,
-  is_new_device: 1,
-  is_vpn: 1,
-  country_risk_score: 0.85,
+  username:             'test_user',
+  country:              'IN',
+  hour_of_day:          3,
+  day_of_week:          6,
+  failed_attempts:      8,
+  known_device:         0,
+  vpn_enabled:          1,
+  new_location:         1,
+  is_business_hours:    0,
+  login_duration:       2,
+  ip_country_mismatch:  1,
+  new_device:           1,
+  typing_speed_anomaly: 0.9,
+  session_duration:     60,
+  concurrent_sessions:  1,
+  bytes_transferred:    500,
+  login_frequency_24h:  15,
+};
+
+const NORMAL = {
+  username:             'regular_user',
+  country:              'IN',
+  hour_of_day:          10,
+  day_of_week:          2,
+  failed_attempts:      0,
+  known_device:         1,
+  vpn_enabled:          0,
+  new_location:         0,
+  is_business_hours:    1,
+  login_duration:       120,
+  ip_country_mismatch:  0,
+  new_device:           0,
+  typing_speed_anomaly: 0.1,
+  session_duration:     1800,
+  concurrent_sessions:  1,
+  bytes_transferred:    5000,
+  login_frequency_24h:  2,
 };
 
 const FIELDS = [
-  { key: 'hour_of_day', label: 'Hour of Day (0–23)', min: 0, max: 23, step: 1 },
-  { key: 'day_of_week', label: 'Day of Week (0=Mon)', min: 0, max: 6, step: 1 },
-  { key: 'login_duration', label: 'Session Duration (sec)', min: 0, max: 3600, step: 1 },
-  { key: 'failed_attempts', label: 'Failed Attempts', min: 0, max: 50, step: 1 },
-  { key: 'typing_speed', label: 'Typing Speed (chars/sec)', min: 0, max: 20, step: 0.1 },
-  { key: 'mouse_movement', label: 'Mouse Movement (px)', min: 0, max: 5000, step: 1 },
-  { key: 'ip_reputation_score', label: 'IP Reputation (0–1)', min: 0, max: 1, step: 0.01 },
-  { key: 'is_new_device', label: 'New Device (0/1)', min: 0, max: 1, step: 1 },
-  { key: 'is_vpn', label: 'VPN Detected (0/1)', min: 0, max: 1, step: 1 },
-  { key: 'country_risk_score', label: 'Country Risk (0–1)', min: 0, max: 1, step: 0.01 },
+  { key: 'hour_of_day',          label: 'Hour of Day (0–23)',         type: 'number', min: 0,   max: 23,  step: 1 },
+  { key: 'day_of_week',          label: 'Day of Week (0=Mon, 6=Sun)', type: 'number', min: 0,   max: 6,   step: 1 },
+  { key: 'failed_attempts',      label: 'Failed Login Attempts',      type: 'number', min: 0,   max: 50,  step: 1 },
+  { key: 'known_device',         label: 'Known Device (1=Yes, 0=No)', type: 'number', min: 0,   max: 1,   step: 1 },
+  { key: 'vpn_enabled',          label: 'VPN Detected (1=Yes, 0=No)', type: 'number', min: 0,   max: 1,   step: 1 },
+  { key: 'new_location',         label: 'New Location (1=Yes, 0=No)', type: 'number', min: 0,   max: 1,   step: 1 },
+  { key: 'is_business_hours',    label: 'Business Hours (1=Yes)',     type: 'number', min: 0,   max: 1,   step: 1 },
+  { key: 'ip_country_mismatch',  label: 'Country Mismatch (1=Yes)',   type: 'number', min: 0,   max: 1,   step: 1 },
+  { key: 'typing_speed_anomaly', label: 'Typing Anomaly Score (0–1)', type: 'number', min: 0,   max: 1,   step: 0.1 },
+  { key: 'concurrent_sessions',  label: 'Concurrent Sessions',        type: 'number', min: 1,   max: 20,  step: 1 },
 ];
 
 export default function LoginMonitor() {
@@ -89,6 +117,21 @@ export default function LoginMonitor() {
                   </div>
                 ))}
               </div>
+
+              {loading && (
+                <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
+                  ⏳ Connecting to AI backend… This can take up to 60 seconds on first request (server is waking up). Please wait.
+                </div>
+              )}
+
+              {error && (
+                <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
+                  <AlertTriangle size={15} /> {error.includes('timeout') || error.includes('Network')
+                    ? 'The backend is still waking up. Please wait 30 seconds and try again.'
+                    : error}
+                </div>
+              )}
+
               <div className={styles.formFooter}>
                 <button
                   type="button"
@@ -98,34 +141,28 @@ export default function LoginMonitor() {
                 >
                   Load anomalous sample
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setForm({ ...NORMAL })}
+                  style={{ fontSize: '0.82rem' }}
+                >
+                  Load normal sample
+                </button>
                 <button type="submit" className="btn btn-primary" disabled={loading}>
                   {loading ? 'Analysing…' : 'Analyse Login'}
                 </button>
               </div>
             </form>
-
-            {loading && (
-              <div className="alert alert-warning" style={{ marginTop: '1rem' }}>
-                ⏳ Connecting to AI backend… This can take up to 60 seconds on first request (server is waking up). Please wait.
-              </div>
-            )}
-
-            {error && (
-              <div className="alert alert-danger" style={{ marginTop: '1rem' }}>
-                <AlertTriangle size={15} /> {error.includes('timeout') || error.includes('Network')
-                  ? 'The backend is still waking up. Please wait 30 seconds and try again.'
-                  : error}
-              </div>
-            )}
           </div>
 
           <div className={styles.infoCard}>
             <h3 className={styles.infoTitle}>Detection signals</h3>
             <ul className={styles.infoList}>
-              <li>Unusual login time (3 AM) combined with high failed attempts.</li>
-              <li>New device + VPN + high-risk country triggers anomaly score.</li>
-              <li>Isolation Forest provides unsupervised outlier score.</li>
-              <li>XGBoost provides supervised binary classification.</li>
+              <li>Night login (3 AM) + unknown device + VPN = high anomaly score.</li>
+              <li>8 failed attempts before success = credential stuffing indicator.</li>
+              <li>Country mismatch triggers impossible travel detection.</li>
+              <li>Typing speed anomaly detects automated/bot logins.</li>
             </ul>
           </div>
         </div>
