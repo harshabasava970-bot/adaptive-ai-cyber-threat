@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Zap, AlertTriangle, CheckCircle, ChevronDown, ChevronUp, Settings } from 'lucide-react';
 import FusionDiagram from '../components/FusionDiagram';
 import RiskGauge from '../components/RiskGauge';
+import SaveToast from '../components/SaveToast';
 import { fuseThreat } from '../lib/api';
 import { riskToStatus } from '../lib/riskUtils';
 import { saveFusionDetection } from '../lib/store';
@@ -131,6 +132,7 @@ export default function ThreatFusion() {
   const [loading, setLoading]               = useState(false);
   const [error, setError]                   = useState(null);
   const [expanded, setExpanded]             = useState({});
+  const [saved, setSaved]                   = useState(false);
 
   function updateLogin(key, val) {
     setLoginVals(v => ({ ...v, [key]: parseFloat(val) }));
@@ -167,6 +169,7 @@ export default function ThreatFusion() {
       const data = await fuseThreat(payload);
       saveFusionDetection(data);
       setResult(data);
+      setSaved(true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -373,6 +376,8 @@ export default function ThreatFusion() {
           </div>
         )}
       </div>
+
+      <SaveToast show={saved} onHide={() => setSaved(false)} />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mail, AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
+import SaveToast from '../components/SaveToast';
 import { detectPhishing } from '../lib/api';
 import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
@@ -21,6 +22,7 @@ export default function Phishing() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -32,6 +34,7 @@ export default function Phishing() {
       const data = await detectPhishing(text.trim());
       saveDetection(data, 'phishing_email');
       setResult(data);
+      setSaved(true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -127,6 +130,8 @@ export default function Phishing() {
           )}
         </div>
       </div>
+
+      <SaveToast show={saved} onHide={() => setSaved(false)} />
     </div>
   );
 }

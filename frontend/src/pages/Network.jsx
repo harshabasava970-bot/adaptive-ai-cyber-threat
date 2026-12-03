@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import ResultCard from '../components/ResultCard';
+import SaveToast from '../components/SaveToast';
 import { detectNetwork } from '../lib/api';
 import { saveDetection } from '../lib/store';
 import styles from './DetectionPage.module.css';
@@ -73,6 +74,7 @@ export default function Network() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
 
   function update(key, val) {
     setForm(f => ({ ...f, [key]: parseFloat(val) }));
@@ -88,6 +90,7 @@ export default function Network() {
       const data = await detectNetwork({ features: form });
       saveDetection(data, 'network_anomaly');
       setResult(data);
+      setSaved(true);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -188,6 +191,8 @@ export default function Network() {
           )}
         </div>
       </div>
+
+      <SaveToast show={saved} onHide={() => setSaved(false)} />
     </div>
   );
 }
